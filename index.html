@@ -14165,7 +14165,7 @@ main{min-width:0}
 .fc.open .ans{display:block}
 </style>
 <section class="view c-reasoning" data-view="practice">
- <div class="pagehead"><div class="wrap"><h1>Practice quizzes</h1><p>Tap an option to see at once whether it's right, with a one-line reason. Your score keeps count; nothing is negative here.</p></div></div>
+ <div class="pagehead"><div class="wrap"><h1>Practice quizzes</h1><p>Tap an option to see at once whether it's right, with a one-line reason. Your answers are saved in this browser, so you can stop and continue later.</p></div></div>
  <div class="wrap"><div class="sets" id="sets"></div><div class="quiz" id="quiz"></div></div>
 </section>
 <section class="view c-exam" data-view="predicted">
@@ -14209,6 +14209,61 @@ footer .wrap{padding-top:28px;padding-bottom:36px;font-size:15px}
 footer h2{font-size:22px;margin:0 0 8px}
 footer ul{margin:6px 0 0;padding-left:18px;columns:2 280px}
 footer a{color:inherit}
+</style>
+<style>
+@media(max-width:600px){
+ html{scroll-padding-top:64px}
+ body{font-size:16px}
+ .top{min-height:54px;padding:8px 12px;gap:8px}
+ .lsw button{padding:6px 8px;font-size:13px;min-height:36px}
+ nav{position:static}
+ nav ul{padding:6px 12px;gap:4px}
+ nav a{min-height:40px;padding:8px 12px;font-size:15px}
+ .wrap{padding:18px 14px 40px}
+ .pagehead .wrap{padding-top:18px;padding-bottom:16px}
+ .pagehead h1{font-size:27px}
+ .pagehead p{font-size:15px}
+ .toc{position:static;padding:8px 12px}
+ .toc a{min-height:36px;padding:6px 12px;font-size:14px}
+ .prose h2{font-size:24px;margin-top:28px}
+ .prose h3{font-size:19px;margin-top:20px}
+ .prose table{font-size:14.5px}
+ .prose td,.prose th{padding:7px 9px}
+ .prose ul,.prose ol{padding-left:18px}
+ .opts{grid-template-columns:minmax(0,1fr)}
+ .q{padding:12px}
+ .q p{font-size:16px}
+ .opt{min-height:44px;padding:6px 10px}
+ .qhead,.mhead{top:54px}
+ .qhead h2{font-size:19px}
+ .score,.timer{font-size:20px}
+ .hero h1{font-size:30px}
+ .hero p{font-size:16px}
+ .count .num{font-size:72px}
+ .count span{font-size:16px;padding-bottom:10px}
+ .hero svg{max-height:240px}
+ .sec-h{font-size:24px}
+ .lead{font-size:15px}
+ .card{padding:16px}
+ .rule3 b{font-size:44px}
+ .rule3 div{padding:16px}
+ .steps li{padding:10px 12px}
+ .day{padding:12px}
+ .dh h3{font-size:18px}
+ .sets{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .set{min-height:112px;padding:12px;gap:4px}
+ .set b{font-size:17px}
+ .set span,.set em{font-size:13px}
+ .set em{padding:4px 8px}
+ .result b{font-size:30px}
+ .srow{grid-template-columns:100px minmax(0,1fr) 54px;font-size:14px}
+ .pal{grid-template-columns:repeat(auto-fill,minmax(36px,1fr))}
+ .pal a{height:36px;font-size:13px}
+ .tl li{grid-template-columns:minmax(0,1fr);gap:0}
+ .wbar{height:52px}.wbar div{font-size:13px;padding:0 6px}
+ .btn{min-height:44px;padding:8px 16px}
+}
+@media(max-width:360px){.brand{font-size:16px}.lsw button{padding:5px 6px;font-size:12px}.pagehead h1{font-size:24px}}
 </style>
 <footer><div class="wrap">
  <h2>Exam facts were checked against these pages</h2>
@@ -14283,24 +14338,39 @@ function quizHTML(qs,prefix){
  return qs.map((q,i)=>`<div class="q" id="${prefix}-${i}"><p><span>${i+1}.</span>${esc(q.q)}</p><div class="opts">${q.o.map((o,j)=>`<button type="button" class="opt" data-q="${i}" data-o="${j}"><i>${L[j]}</i><span>${esc(o)}</span></button>`).join('')}</div><div class="note" hidden></div></div>`).join('');
 }
 let cur=null;
-function openSet(id,qs,title,cls){
- cur={id,qs,title,cls,got:0,tried:0};
- const box=$('#quiz');box.className='quiz '+cls;
- box.innerHTML=`<div class="qhead"><h2>${esc(title)}</h2><span class="score" id="qscore">0 / 0</span><button class="btn ghost" type="button" id="qreset">Start again</button></div>`+quizHTML(qs,'pq');
- box.scrollIntoView({block:'start'});
-}
-$('#quiz').addEventListener('click',e=>{
- if(e.target.id==='qreset'){openSet(cur.id,cur.qs,cur.title,cur.cls);return}
- const b=e.target.closest('.opt');if(!b||!cur)return;
- const qi=+b.dataset.q,oi=+b.dataset.o,q=cur.qs[qi],card=b.closest('.q');
- if(card.dataset.done)return;card.dataset.done=1;
- cur.tried++;if(oi===q.a)cur.got++;
+const PK='cet-practice';
+let prog=store.get(PK,{});
+const keep=id=>!String(id).startsWith('mistakes-');
+function mark(card,q,oi){
+ card.dataset.done=1;
  card.querySelectorAll('.opt').forEach((x,j)=>{if(j===q.a)x.classList.add('ok');else if(j===oi)x.classList.add('bad')});
  const n=card.querySelector('.note');n.hidden=false;n.innerHTML=(oi===q.a?'<b>Correct.</b> ':`<b>Answer: ${L[q.a]}.</b> `)+esc(q.n||'');
+}
+function openSet(id,qs,title,cls){
+ cur={id,qs,title,cls,got:0,tried:0,sure:false};
+ const box=$('#quiz');box.className='quiz '+cls;
+ box.innerHTML=`<div class="qhead"><h2>${esc(title)}</h2><span class="score" id="qscore">0 / 0</span><button class="btn ghost" type="button" id="qreset">Start again</button></div>`+quizHTML(qs,'pq');
+ const saved=keep(id)&&prog[id]?prog[id]:{};
+ Object.entries(saved).forEach(([qi,oi])=>{const q=qs[+qi],card=document.getElementById('pq-'+qi);if(!q||!card)return;mark(card,q,oi);cur.tried++;if(oi===q.a)cur.got++});
+ $('#qscore').textContent=`${cur.got} / ${cur.tried}`;
+ const firstOpen=qs.findIndex((q,i)=>saved[i]===undefined);
+ (firstOpen>0&&firstOpen<qs.length?document.getElementById('pq-'+firstOpen):box).scrollIntoView({block:'start'});
+}
+function drawSets(){
+ $('#sets').innerHTML=Object.entries(D.sets).map(([id,s])=>{const p=prog[id]||{};const n=Object.keys(p).length;const r=Object.entries(p).filter(([i,o])=>s.qs[+i]&&s.qs[+i].a===o).length;
+  return `<button type="button" class="set c-${s.subject}" data-set="${id}"><b>${esc(s.title)}</b><span>${SUBJ[s.subject]}</span><em>${n?`${n}/${s.qs.length} done · ${r} right`:`${s.qs.length} questions`}</em></button>`}).join('');
+}
+$('#quiz').addEventListener('click',e=>{
+ if(e.target.id==='qreset'){if(!cur.sure){cur.sure=true;e.target.textContent='Tap again to clear answers';return}delete prog[cur.id];store.set(PK,prog);drawSets();openSet(cur.id,cur.qs,cur.title,cur.cls);return}
+ const b=e.target.closest('.opt');if(!b||!cur)return;
+ const qi=+b.dataset.q,oi=+b.dataset.o,q=cur.qs[qi],card=b.closest('.q');
+ if(card.dataset.done)return;
+ mark(card,q,oi);cur.tried++;if(oi===q.a)cur.got++;
+ if(keep(cur.id)){(prog[cur.id]=prog[cur.id]||{})[qi]=oi;store.set(PK,prog);drawSets()}
  $('#qscore').textContent=`${cur.got} / ${cur.tried}`;
 });
 const SUBJ={india:'India GK & Science',rajasthan:'Rajasthan GK',reasoning:'Reasoning & Maths',language:'Hindi & English',computer:'Computer',current:'Current Affairs 2026'};
-$('#sets').innerHTML=Object.entries(D.sets).map(([id,s])=>`<button type="button" class="set c-${s.subject}" data-set="${id}"><b>${esc(s.title)}</b><span>${SUBJ[s.subject]}</span><em>${s.qs.length} questions</em></button>`).join('');
+drawSets();
 $('#sets').addEventListener('click',e=>{const b=e.target.closest('.set');if(!b)return;const s=D.sets[b.dataset.set];openSet(b.dataset.set,s.qs,s.title,'c-'+s.subject)});
 
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-open]');if(!a)return;const id=a.dataset.open,s=D.sets[id];setTimeout(()=>openSet(id,s.qs,s.title,'c-'+s.subject),60)});
